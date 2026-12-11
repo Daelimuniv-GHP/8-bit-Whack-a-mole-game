@@ -1,0 +1,6 @@
+{
+  "name": "8비트 두더지 잡기 아케이드",
+  "description": "단일 index.html로 동작하는 8비트 픽셀 레트로 오락실 두더지 잡기 게임 (30초 · 0.8초 출현 · TOP 3 로컬 랭킹)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
