@@ -259,6 +259,11 @@
         color: var(--accent-emerald);
       }
 
+      .hud-value--score.is-drop {
+        transform: scale(0.94);
+        color: var(--accent-crimson);
+      }
+
       .hud-value--best {
         color: var(--accent-gold);
       }
@@ -305,6 +310,19 @@
         box-shadow:
           0 6px 0 #09080e,
           inset 0 0 0 4px #13271c;
+      }
+
+      .arena-frame.is-boom {
+        animation: arena-shake 220ms steps(2, end);
+        border-color: var(--accent-crimson);
+      }
+
+      @keyframes arena-shake {
+        0% { transform: translate(0, 0); }
+        25% { transform: translate(-4px, 3px); }
+        50% { transform: translate(4px, -3px); }
+        75% { transform: translate(-3px, -2px); }
+        100% { transform: translate(0, 0); }
       }
 
       .board-grid {
@@ -430,6 +448,11 @@
       .hit-popup--miss {
         color: var(--accent-crimson);
         font-size: 0.85rem;
+      }
+
+      .hit-popup--bomb {
+        color: var(--accent-crimson);
+        font-size: 1rem;
       }
 
       @keyframes pop-float {
@@ -773,6 +796,9 @@
           animation: none;
           opacity: 1;
         }
+        .arena-frame.is-boom {
+          animation: none;
+        }
       }
     </style>
   </head>
@@ -902,9 +928,16 @@
                   <span class="guide-desc">보너스 점수 +30점 (희귀 출현)</span>
                 </div>
               </div>
+              <div class="guide-item">
+                <div id="guideBombIcon" class="guide-icon" aria-hidden="true"></div>
+                <div class="guide-info">
+                  <span class="guide-name">폭탄 (함정)</span>
+                  <span class="guide-desc">터지면 -20점 감점 (누르지 마세요!)</span>
+                </div>
+              </div>
             </div>
             <p class="guide-rules-text">
-              30초 동안 0.8초마다 9개 구멍 중 한 곳에서 두더지가 올라옵니다. 빈 구멍 클릭 시 감점은 없습니다.
+              30초 동안 0.8초마다 9개 구멍 중 한 곳에서 두더지 또는 폭탄이 올라옵니다. 빈 구멍 클릭 시 감점은 없습니다.
             </p>
           </section>
         </aside>
@@ -921,8 +954,12 @@
         const SPAWN_INTERVAL_MS = 800;
         const NORMAL_VISIBLE_MS = 740;
         const GOLDEN_VISIBLE_MS = 680;
+        const BOMB_VISIBLE_MS = 740;
         const HIT_STUN_MS = 220;
-        const GOLDEN_CHANCE = 0.22;
+        const BOMB_EXPLODE_MS = 280;
+        const GOLDEN_CHANCE = 0.20;
+        const BOMB_CHANCE = 0.16;
+        const BOMB_PENALTY = 20;
         const MAX_RANKINGS = 3;
 
         const STORAGE_TOP3_KEY = 'whac_retro_top3_v1';
@@ -968,6 +1005,56 @@
             '<rect x="4" y="11" width="2" height="2" fill="' + bodyLight + '"/>' +
             '<rect x="10" y="11" width="2" height="2" fill="' + bodyLight + '"/>' +
             eyesSvg +
+            '</svg>'
+          );
+        }
+
+        function createBombSvg(isExploded) {
+          if (isExploded) {
+            return (
+              '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" width="100%" height="100%" aria-hidden="true">' +
+              '<rect x="7" y="1" width="2" height="2" fill="#FF4D6D"/>' +
+              '<rect x="2" y="3" width="2" height="2" fill="#FF922B"/>' +
+              '<rect x="12" y="3" width="2" height="2" fill="#FF922B"/>' +
+              '<rect x="5" y="4" width="6" height="8" fill="#FF4D6D"/>' +
+              '<rect x="3" y="5" width="10" height="6" fill="#FF4D6D"/>' +
+              '<rect x="1" y="7" width="14" height="2" fill="#FF922B"/>' +
+              '<rect x="5" y="5" width="6" height="6" fill="#FF922B"/>' +
+              '<rect x="6" y="6" width="4" height="4" fill="#FFD43B"/>' +
+              '<rect x="7" y="7" width="2" height="2" fill="#FFFFFF"/>' +
+              '<rect x="2" y="11" width="2" height="2" fill="#FFD43B"/>' +
+              '<rect x="12" y="11" width="2" height="2" fill="#FFD43B"/>' +
+              '<rect x="7" y="13" width="2" height="2" fill="#FF4D6D"/>' +
+              '</svg>'
+            );
+          }
+          return (
+            '<svg viewBox="0 0 16 16" shape-rendering="crispEdges" width="100%" height="100%" aria-hidden="true">' +
+            // Spark & fuse
+            '<rect x="11" y="0" width="1" height="1" fill="#FFD43B"/>' +
+            '<rect x="13" y="1" width="1" height="1" fill="#FF4D6D"/>' +
+            '<rect x="11" y="1" width="2" height="2" fill="#FF922B"/>' +
+            '<rect x="9" y="2" width="2" height="1" fill="#D49B6A"/>' +
+            '<rect x="8" y="3" width="1" height="1" fill="#D49B6A"/>' +
+            // Bomb cap
+            '<rect x="6" y="4" width="4" height="1" fill="#4B446E"/>' +
+            '<rect x="5" y="5" width="6" height="1" fill="#09080E"/>' +
+            // Bomb sphere outline & body
+            '<rect x="4" y="6" width="8" height="1" fill="#09080E"/>' +
+            '<rect x="3" y="7" width="1" height="6" fill="#09080E"/>' +
+            '<rect x="12" y="7" width="1" height="6" fill="#09080E"/>' +
+            '<rect x="4" y="13" width="8" height="2" fill="#09080E"/>' +
+            '<rect x="4" y="6" width="8" height="7" fill="#2A2738"/>' +
+            '<rect x="5" y="13" width="6" height="1" fill="#181622"/>' +
+            // Highlight pixels
+            '<rect x="5" y="7" width="2" height="2" fill="#645E85"/>' +
+            '<rect x="5" y="7" width="1" height="1" fill="#B1ACC9"/>' +
+            // Danger red X emblem
+            '<rect x="7" y="8" width="1" height="1" fill="#FF4D6D"/>' +
+            '<rect x="9" y="8" width="1" height="1" fill="#FF4D6D"/>' +
+            '<rect x="8" y="9" width="1" height="1" fill="#FF4D6D"/>' +
+            '<rect x="7" y="10" width="1" height="1" fill="#FF4D6D"/>' +
+            '<rect x="9" y="10" width="1" height="1" fill="#FF4D6D"/>' +
             '</svg>'
           );
         }
@@ -1024,6 +1111,41 @@
 
         function sfxMiss() {
           playTone(130, 0.08, 'triangle', 0.05, 0);
+        }
+
+        function sfxBomb() {
+          const ctx = ensureAudio();
+          if (!ctx) return;
+          const now = ctx.currentTime;
+
+          // Low sawtooth pitch drop
+          const osc = ctx.createOscillator();
+          const oscGain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(190, now);
+          osc.frequency.exponentialRampToValueAtTime(36, now + 0.28);
+          oscGain.gain.setValueAtTime(0.14, now);
+          oscGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+          osc.connect(oscGain);
+          oscGain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.31);
+
+          // 8-bit noise burst
+          const bufferSize = Math.floor(ctx.sampleRate * 0.24);
+          const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+          const data = buffer.getChannelData(0);
+          for (let i = 0; i < bufferSize; i++) {
+            data[i] = (Math.random() * 2 - 1) * (1 - i / bufferSize);
+          }
+          const noise = ctx.createBufferSource();
+          noise.buffer = buffer;
+          const noiseGain = ctx.createGain();
+          noiseGain.gain.setValueAtTime(0.14, now);
+          noiseGain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+          noise.connect(noiseGain);
+          noiseGain.connect(ctx.destination);
+          noise.start(now);
         }
 
         function sfxStart() {
@@ -1127,6 +1249,8 @@
         const cancelResetBtn = document.getElementById('cancelResetBtn');
         const guideNormalIcon = document.getElementById('guideNormalIcon');
         const guideGoldenIcon = document.getElementById('guideGoldenIcon');
+        const guideBombIcon = document.getElementById('guideBombIcon');
+        const arenaFrame = document.querySelector('.arena-frame');
 
         // Game State Machine
         let gameState = 'TITLE_MENU'; // 'TITLE_MENU' | 'PLAYING' | 'GAME_OVER'
@@ -1134,15 +1258,18 @@
         let score = 0;
         let top3 = loadTop3();
         let lastHoleIdx = -1;
+        let spawnCount = 0;
 
         let gameStartTime = 0;
         let rafId = null;
         let spawnTimerId = null;
+        let boomTimeoutId = null;
         const holes = [];
 
         // Initialize Mole Guide SVG icons
         guideNormalIcon.innerHTML = createMoleSvg('normal', false);
         guideGoldenIcon.innerHTML = createMoleSvg('golden', false);
+        guideBombIcon.innerHTML = createBombSvg(false);
 
         // Build 9 Holes
         for (let i = 0; i < HOLE_COUNT; i++) {
@@ -1290,7 +1417,7 @@
         function spawnMole() {
           if (gameState !== 'PLAYING') return;
 
-          // Ensure previous unhit moles duck cleanly on the 0.8s beat
+          // Ensure previous unhit moles/bombs duck cleanly on the 0.8s beat
           clearAllHoles();
 
           let nextIdx = Math.floor(Math.random() * HOLE_COUNT);
@@ -1298,16 +1425,25 @@
             nextIdx = (nextIdx + 1 + Math.floor(Math.random() * (HOLE_COUNT - 1))) % HOLE_COUNT;
           }
           lastHoleIdx = nextIdx;
+          spawnCount += 1;
 
-          const isGolden = Math.random() < GOLDEN_CHANCE;
-          const variant = isGolden ? 'golden' : 'normal';
-          const visibleDuration = isGolden ? GOLDEN_VISIBLE_MS : NORMAL_VISIBLE_MS;
+          // Keep the very first spawn safe so player never hits a bomb at 0.0s
+          const roll = Math.random();
+          let variant = 'normal';
+          let visibleDuration = NORMAL_VISIBLE_MS;
+          if (spawnCount > 1 && roll < BOMB_CHANCE) {
+            variant = 'bomb';
+            visibleDuration = BOMB_VISIBLE_MS;
+          } else if (roll < BOMB_CHANCE + GOLDEN_CHANCE) {
+            variant = 'golden';
+            visibleDuration = GOLDEN_VISIBLE_MS;
+          }
+
           const hole = holes[nextIdx];
-
           hole.variant = variant;
           hole.active = true;
           hole.hit = false;
-          hole.spriteEl.innerHTML = createMoleSvg(variant, false);
+          hole.spriteEl.innerHTML = variant === 'bomb' ? createBombSvg(false) : createMoleSvg(variant, false);
           hole.el.classList.remove('is-hit');
           hole.el.classList.add('is-up');
 
@@ -1340,12 +1476,46 @@
             hole.hideTimeoutId = null;
           }
 
+          if (hole.variant === 'bomb') {
+            score = Math.max(0, score - BOMB_PENALTY);
+            hudScore.textContent = String(score);
+            hudScore.classList.remove('is-pop', 'is-drop');
+            void hudScore.offsetWidth;
+            hudScore.classList.add('is-drop');
+            setTimeout(function () {
+              hudScore.classList.remove('is-drop');
+            }, 160);
+
+            if (boomTimeoutId) {
+              clearTimeout(boomTimeoutId);
+            }
+            arenaFrame.classList.remove('is-boom');
+            void arenaFrame.offsetWidth;
+            arenaFrame.classList.add('is-boom');
+            boomTimeoutId = setTimeout(function () {
+              arenaFrame.classList.remove('is-boom');
+              boomTimeoutId = null;
+            }, 220);
+
+            hole.spriteEl.innerHTML = createBombSvg(true);
+            hole.el.classList.add('is-hit');
+            showPopup(hole, 'BOOM -' + BOMB_PENALTY, 'hit-popup--bomb');
+            sfxBomb();
+
+            hole.hideTimeoutId = setTimeout(function () {
+              hole.el.classList.remove('is-up', 'is-hit');
+              hole.hit = false;
+              hole.hideTimeoutId = null;
+            }, BOMB_EXPLODE_MS);
+            return;
+          }
+
           const isGolden = hole.variant === 'golden';
           const points = isGolden ? 30 : 10;
           score += points;
 
           hudScore.textContent = String(score);
-          hudScore.classList.remove('is-pop');
+          hudScore.classList.remove('is-pop', 'is-drop');
           void hudScore.offsetWidth;
           hudScore.classList.add('is-pop');
           setTimeout(function () {
@@ -1378,6 +1548,11 @@
             clearInterval(spawnTimerId);
             spawnTimerId = null;
           }
+          if (boomTimeoutId !== null) {
+            clearTimeout(boomTimeoutId);
+            boomTimeoutId = null;
+          }
+          arenaFrame.classList.remove('is-boom');
           clearAllHoles();
         }
 
@@ -1415,6 +1590,7 @@
           gameState = 'PLAYING';
           score = 0;
           lastHoleIdx = -1;
+          spawnCount = 0;
 
           hudNick.textContent = currentNickname;
           hudScore.textContent = '0';
